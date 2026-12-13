@@ -55,9 +55,24 @@ def run_agent(body: Task):
     )
     if len(prompt) > 4000:
         raise HTTPException(422, "Workspace too large for this demo. Copy your files before refreshing.")
-    response = ask(prompt)
-    parts = re.split(r"(?m)^FILE:[ \t]*([^\r\n]+)\r?\n", response)
-    paths = [p.strip().strip(chr(96)) for p in parts[1::2]]
+    if not files and re.search(r"\breact\b", task, re.I) and not re.search(r"\bnext|native|\.tsx?\b|\.jsx?\b", task, re.I):
+        component = ask("Return only raw JSX code for src/main.jsx. Import React from 'react' "
+                        "and createRoot from 'react-dom/client'. Mount into element id root. "
+                        "No other dependencies, imports, explanations or markdown. Use inline styles. "
+                        "Under 850 tokens. Task: " + task)
+        package = {"private": True, "scripts": {"dev": "vite", "build": "vite build"},
+                   "dependencies": {"react": "^19.0.0", "react-dom": "^19.0.0"},
+                   "devDependencies": {"vite": "^8.0.0"}}
+        response = ("FILE: package.json\n" + json.dumps(package, indent=2) +
+                    '\nFILE: index.html\n<!doctype html><html><head><meta charset="utf-8">'
+                    '<meta name="viewport" content="width=device-width, initial-scale=1">'
+                    '<title>React App</title></head><body><div id="root"></div>'
+                    '<script type="module" src="/src/main.jsx"></script></body></html>'
+                    '\nFILE: src/main.jsx\n' + component)
+    else:
+        response = ask(prompt)
+    parts = re.split(r"(?im)^[ \t]*(?:#{1,4} |\*\*)?FILE:[ \t]*([^\r\n]+)\r?\n", response)
+    paths = [p.strip().strip("*" + chr(96)).removeprefix("./") for p in parts[1::2]]
     if (not 1 <= len(paths) <= 3 or len(set(paths)) != len(paths)
             or any(not valid(p) for p in paths) or len(set(paths) | files.keys()) > 20):
         raise HTTPException(422, "Try a smaller task and specify a filename.")
