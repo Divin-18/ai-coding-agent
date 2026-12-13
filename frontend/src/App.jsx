@@ -2,12 +2,14 @@ import { useState } from "react";
 import Editor from "@monaco-editor/react";
 import "./App.css";
 
-const API_URL = "http://localhost:8000";
+const hosted = import.meta.env.PROD;
+const API_URL = hosted ? "/api" : "http://localhost:8000";
 
 function App() {
   const [task, setTask] = useState("");
   const [loading, setLoading] = useState(false);
   const [messages, setMessages] = useState([]);
+  const [contents, setContents] = useState({});
   const [files, setFiles] = useState([]);
   const [activities, setActivities] = useState([]);
   const [selectedFile, setSelectedFile] = useState("");
@@ -32,7 +34,7 @@ function App() {
         headers: {
           "Content-Type": "application/json",
         },
-        body: JSON.stringify({ task: prompt }),
+        body: JSON.stringify({ task: prompt, files: contents }),
       });
 
       const data = await response.json();
@@ -41,6 +43,10 @@ function App() {
         throw new Error(data.detail || "Agent request failed");
       }
 
+      if (hosted) {
+        setContents(data.contents);
+        if (selectedFile) setFileContent(data.contents[selectedFile] || "");
+      }
       setFiles(data.files || []);
       setActivities(data.activities || []);
 
@@ -66,6 +72,12 @@ function App() {
   };
 
   const openFile = async (path) => {
+    if (hosted) {
+      setSelectedFile(path);
+      setFileContent(contents[path]);
+      setActiveTab("code");
+      return;
+    }
     try {
       const response = await fetch(
         `${API_URL}/file?path=${encodeURIComponent(path)}`,
@@ -117,7 +129,7 @@ function App() {
     <div className="app">
       <header className="header">
         <h2>AI Coding Agent</h2>
-        <span className="model">Llama 3.2 · Local</span>
+        <span className="model">{hosted ? "LLM Gateway · Temporary files" : "Llama 3.2 · Local"}</span>
       </header>
 
       <div className={`layout ${showExplorer ? "" : "explorer-hidden"}`}>
@@ -224,7 +236,7 @@ function App() {
             <textarea
               value={task}
               onChange={(e) => setTask(e.target.value)}
-              placeholder="Describe what you want to build..."
+              placeholder={hosted ? "Describe a small project (up to 3 files). Avoid secrets. Refresh clears files." : "Describe what you want to build..."}
               onKeyDown={(e) => {
                 if (e.key === "Enter" && !e.shiftKey) {
                   e.preventDefault();
